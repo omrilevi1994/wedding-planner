@@ -10,6 +10,10 @@ describe('formatWiwiPhone', () => {
     expect(formatWiwiPhone('501234567')).toBe('0501234567');
   });
 
+  it('keeps foreign numbers with their country code', () => {
+    expect(formatWiwiPhone('+44 1234 567890')).toBe('441234567890');
+  });
+
   it('returns empty string for missing phones', () => {
     expect(formatWiwiPhone('')).toBe('');
     expect(formatWiwiPhone(null)).toBe('');
@@ -19,15 +23,25 @@ describe('formatWiwiPhone', () => {
 
 describe('buildWiwiRows', () => {
   const guests = [
-    { first_name: 'דנה', last_name: 'כהן', phone: '050-1111111', total_people: 2, side: 'כלה - אמא', relationship: 'משפחה' },
+    { first_name: 'דנה', last_name: 'כהן', phone: '050-1111111', total_people: 2, confirmed_people: 2, status: 'אישר', side: 'כלה - אמא', relationship: 'משפחה', notes: 'לבדוק עם סבתא' },
     { first_name: 'יוסי', last_name: '', phone: '+972521234567', side: 'חתן', relationship: null },
     { first_name: 'אין', last_name: 'טלפון', phone: '', total_people: 3, side: 'משותף', relationship: 'חברים' },
   ];
 
-  it('maps guests to name / phone / invited count / group', () => {
+  it('maps guests to the WiWi template columns', () => {
     const { rows } = buildWiwiRows(guests);
-    expect(rows[0]).toEqual(['דנה כהן', '0501111111', 2, 'כלה - אמא - משפחה']);
-    expect(rows[1]).toEqual(['יוסי', '0521234567', 1, 'חתן']);
+    // שם מלא | טלפון | קבוצה | מוזמנים | צפי הגעה | הערות
+    expect(rows[0]).toEqual(['דנה כהן', '0501111111', 'כלה - אמא - משפחה', 2, 2, 'לבדוק עם סבתא']);
+    expect(rows[1]).toEqual(['יוסי', '0521234567', 'חתן', 1, '', '']);
+  });
+
+  it('fills expected arrivals only for guests who confirmed', () => {
+    const { rows } = buildWiwiRows([
+      { first_name: 'א', phone: '0501111111', total_people: 3, confirmed_people: 2, status: 'אישר' },
+      { first_name: 'ב', phone: '0502222222', total_people: 3, confirmed_people: 0, status: 'לא מגיע' },
+      { first_name: 'ג', phone: '0503333333', total_people: 2, status: 'אישר' },
+    ]);
+    expect(rows.map(r => r[4])).toEqual([2, '', '']);
   });
 
   it('skips guests without a phone and reports them', () => {
@@ -48,6 +62,10 @@ describe('buildWiwiRows', () => {
 });
 
 describe('buildWiwiWorkbook', () => {
+  it('uses the exact WiWi template headers', () => {
+    expect(WIWI_HEADERS).toEqual(['שם מלא', 'טלפון', 'קבוצה', 'מוזמנים (לא חובה)', 'צפי הגעה (לא חובה)', 'הערות (לא חובה)']);
+  });
+
   it('writes headers and keeps phone as text (leading zero preserved)', () => {
     const { rows } = buildWiwiRows([{ first_name: 'דנה', last_name: 'כהן', phone: '0501111111', total_people: 2 }]);
     const wb = buildWiwiWorkbook(rows);

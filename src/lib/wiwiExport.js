@@ -1,15 +1,15 @@
 // Export the guest list as an Excel file for upload to WiWi (RSVP service).
 //
-// WiWi takes a spreadsheet of names and phone numbers, optionally grouped,
-// and sends the RSVP messages by phone. They don't publish a fixed column
-// template, so the headers below are the standard ones. They also line up
-// with the column detection in "עדכון מ-Wiwi" (src/pages/Guests.jsx), so the
-// file WiWi sends back maps onto our guests by phone.
+// Matches WiWi's upload template (excelTemplateV3.xlsx): one RTL sheet, these
+// exact headers in row 1 in this order. The template says not to rename,
+// remove or reorder columns. Phones may be local (with or without dashes) or
+// 972-prefixed; foreign numbers must carry their country code. Guests who
+// should not be contacted are still uploaded and are marked inside WiWi.
 import * as XLSX from 'xlsx';
 
-export const WIWI_HEADERS = ['שם מלא', 'טלפון', 'כמות מוזמנים', 'קבוצה'];
+export const WIWI_HEADERS = ['שם מלא', 'טלפון', 'קבוצה', 'מוזמנים (לא חובה)', 'צפי הגעה (לא חובה)', 'הערות (לא חובה)'];
 
-/** Israeli phone → local "05XXXXXXXX" digits; '' when missing. */
+/** Israeli phone → local "05XXXXXXXX" digits; foreign stays as country code + digits; '' when missing. */
 export function formatWiwiPhone(phone) {
   if (!phone) return '';
   let p = String(phone).replace(/\D/g, '');
@@ -36,7 +36,9 @@ export function buildWiwiRows(guests = []) {
     seen.add(phone);
     const name = `${g.first_name || ''} ${g.last_name || ''}`.trim();
     const group = [g.side, g.relationship].filter(Boolean).join(' - ');
-    rows.push([name, phone, g.total_people || 1, group]);
+    // צפי הגעה: only when the guest already confirmed with a known count
+    const expected = g.status === 'אישר' && g.confirmed_people != null ? g.confirmed_people : '';
+    rows.push([name, phone, group, g.total_people || 1, expected, g.notes || '']);
   }
   return { rows, skipped, duplicates };
 }
@@ -48,9 +50,9 @@ export function buildWiwiWorkbook(rows) {
     const cell = ws[XLSX.utils.encode_cell({ r: i + 1, c: 1 })];
     if (cell) { cell.t = 's'; cell.z = '@'; }
   });
-  ws['!cols'] = [{ wch: 24 }, { wch: 14 }, { wch: 12 }, { wch: 28 }];
-  ws['!views'] = [{ RTL: true }];
+  ws['!cols'] = [{ wch: 24 }, { wch: 14 }, { wch: 28 }, { wch: 16 }, { wch: 18 }, { wch: 30 }];
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'מוזמנים');
+  XLSX.utils.book_append_sheet(wb, ws, 'גיליון1');
+  wb.Workbook = { Views: [{ RTL: true }] }; // right-to-left, like WiWi's template
   return wb;
 }
