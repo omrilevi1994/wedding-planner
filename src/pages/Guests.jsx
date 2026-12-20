@@ -18,6 +18,7 @@ import IplanImportDialog from '../components/guests/IplanImportDialog';
 import SyncWizard from '../components/guests/SyncWizard';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useWedding } from '@/lib/WeddingContext';
+import { buildWiwiRows, buildWiwiWorkbook } from '@/lib/wiwiExport';
 
 // Normalize phone - strip ALL non-digits then fix prefix
 function normalizePhone(phone) {
@@ -351,6 +352,30 @@ export default function Guests() {
     link.click();
   };
 
+  const handleExportWiwi = () => {
+    // Same scope as CSV export: selected guests, otherwise the filtered list. All statuses.
+    const baseList = selectedGuestIds.size > 0
+      ? filteredGuests.filter(g => selectedGuestIds.has(g.id))
+      : filteredGuests;
+
+    const { rows, skipped, duplicates } = buildWiwiRows(baseList);
+    if (rows.length === 0) {
+      alert('אין מוזמנים עם מספר טלפון לייצוא ל-Wiwi');
+      return;
+    }
+    XLSX.writeFile(buildWiwiWorkbook(rows), 'wiwi_export.xlsx');
+
+    const notes = [];
+    if (skipped.length > 0) {
+      const names = skipped.slice(0, 10).map(g => `${g.first_name || ''} ${g.last_name || ''}`.trim()).join(', ');
+      notes.push(`${skipped.length} מוזמנים בלי טלפון לא יוצאו: ${names}${skipped.length > 10 ? '...' : ''}`);
+    }
+    if (duplicates.length > 0) {
+      notes.push(`${duplicates.length} מוזמנים עם טלפון כפול יוצאו פעם אחת בלבד`);
+    }
+    if (notes.length > 0) alert(`✅ יוצאו ${rows.length} מוזמנים ל-Wiwi\n\n⚠️ ${notes.join('\n⚠️ ')}`);
+  };
+
   const handleExportIplan = () => {
     // Export only confirmed guests
     const confirmedGuests = guests.filter(g => g.status === 'אישר');
@@ -475,6 +500,10 @@ export default function Guests() {
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuLabel>Wiwi</DropdownMenuLabel>
+              <DropdownMenuItem onClick={handleExportWiwi} className="text-sage-deep">
+                <Download className="w-4 h-4 ml-2" />
+                {selectedGuestIds.size > 0 ? `ייצוא נבחרים ל-Wiwi (${selectedGuestIds.size})` : 'ייצוא ל-Wiwi'}
+              </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => document.getElementById('wiwiImport').click()}
                 disabled={isUpdatingStatus}
