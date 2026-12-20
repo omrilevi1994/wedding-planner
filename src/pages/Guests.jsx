@@ -19,6 +19,7 @@ import SyncWizard from '../components/guests/SyncWizard';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useWedding } from '@/lib/WeddingContext';
 import { buildWiwiRows, buildWiwiWorkbook } from '@/lib/wiwiExport';
+import { pickExportGuests, buildGuestCsv } from '@/lib/guestExport';
 
 // Normalize phone - strip ALL non-digits then fix prefix
 function normalizePhone(phone) {
@@ -330,21 +331,10 @@ export default function Guests() {
   };
 
   const handleExportCSV = () => {
-    // If there are selected guests, export only them. Otherwise export filtered list.
-    // Only confirmed guests, only name + confirmed_people
-    const baseList = selectedGuestIds.size > 0
-      ? filteredGuests.filter(g => selectedGuestIds.has(g.id))
-      : filteredGuests;
-
-    const guestsToExport = baseList.filter(g => g.status === 'אישר');
-
-    const headers = ['שם', 'אישרו הגעה'];
-    const rows = guestsToExport.map(g => [
-      `${g.first_name} ${g.last_name}`.trim(),
-      g.confirmed_people != null ? g.confirmed_people : (g.total_people || 1),
-    ]);
-
-    const csv = [headers, ...rows].map(row => row.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    // All selected guests (any status, even if hidden by filters), else the filtered list.
+    // For confirmed-only, filter by status and select.
+    const guestsToExport = pickExportGuests({ visibleGuests, filteredGuests, selectedIds: selectedGuestIds });
+    const csv = buildGuestCsv(guestsToExport);
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -353,10 +343,8 @@ export default function Guests() {
   };
 
   const handleExportWiwi = () => {
-    // Same scope as CSV export: selected guests, otherwise the filtered list. All statuses.
-    const baseList = selectedGuestIds.size > 0
-      ? filteredGuests.filter(g => selectedGuestIds.has(g.id))
-      : filteredGuests;
+    // Same scope as CSV export: all selected guests, otherwise the filtered list. All statuses.
+    const baseList = pickExportGuests({ visibleGuests, filteredGuests, selectedIds: selectedGuestIds });
 
     const { rows, skipped, duplicates } = buildWiwiRows(baseList);
     if (rows.length === 0) {
